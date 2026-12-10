@@ -15,6 +15,8 @@ export const messages = {
   bootingProto: 'Booting Prototo...',
   nextSteps: (name: string) =>
     `Keep this terminal running. It auto-refreshes your prototype.\n\nOpen a new terminal and start your coding agent:\n  cd ${name} && claude   (or: codex)\n\nIn Claude, press Shift+Tab to switch to Auto mode.`,
+  nextStepsWeb: (name: string) =>
+    `Keep this terminal running. It keeps your web preview live.\n\nOpen a new terminal and start your coding agent:\n  cd ${name} && claude   (or: codex)\n\nFor the full experience, open this folder in Prototo Desktop.`,
   protoCliNotFound: (name: string) =>
     `Couldn't find proto-cli. Run manually: cd ${name} && npx proto start`,
   howToRestart: (name: string) =>

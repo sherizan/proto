@@ -3,3 +3,5 @@ node_modules
 out
 next-env.d.ts
 .prototo
+.env*
+.DS_Store

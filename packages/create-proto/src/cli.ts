@@ -16,6 +16,12 @@ import { nodeSupported } from './node-version.js';
 const DEFAULT_NAME = 'my-prototype';
 const EXPECTED_SETUP_SECONDS = 60;
 
+/** `create-proto <name> [--web]`, flags in any position. */
+export function parseArgs(argv: string[]): { name: string | undefined; web: boolean } {
+  const rest = argv.slice(2);
+  return { name: rest.find((a) => !a.startsWith('--')), web: rest.includes('--web') };
+}
+
 export async function run(argv: string[]): Promise<void> {
   console.log(renderBanner(readOwnVersion()));
   intro(messages.header);
@@ -26,8 +32,9 @@ export async function run(argv: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const rawName = argv[2] ?? DEFAULT_NAME;
-  if (argv[2] === undefined) {
+  const args = parseArgs(argv);
+  const rawName = args.name ?? DEFAULT_NAME;
+  if (args.name === undefined) {
     log.info(messages.usingDefaultName(DEFAULT_NAME));
   }
   const validated = validateName(rawName);
@@ -44,7 +51,7 @@ export async function run(argv: string[]): Promise<void> {
   }
 
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const templateRoot = path.resolve(here, '../template');
+  const templateRoot = path.resolve(here, args.web ? '../template-web' : '../template');
 
   // SIGINT handler is ONLY active during install — once install succeeds
   // we remove it so Ctrl+C during Metro doesn't delete the project folder.
@@ -81,7 +88,8 @@ export async function run(argv: string[]): Promise<void> {
       },
     });
 
-    await writeDesignDoc({ destRoot: dest, projectName: name, date: today });
+    // DESIGN.md describes the native component library; the web starter has its own notes.
+    if (!args.web) await writeDesignDoc({ destRoot: dest, projectName: name, date: today });
 
     const pm = detectPm(process.env.npm_config_user_agent);
     await installDeps({ cwd: dest, pm });
@@ -108,7 +116,7 @@ export async function run(argv: string[]): Promise<void> {
   // scrollback above Expo/Metro's output once the Simulator is up.
   // Two pieces: (1) this terminal is the live-refresh server — keep it
   // open; (2) open another terminal for Claude.
-  console.log(messages.nextSteps(name) + '\n');
+  console.log((args.web ? messages.nextStepsWeb(name) : messages.nextSteps(name)) + '\n');
 
   await spawnProtoStart(dest, name);
 
