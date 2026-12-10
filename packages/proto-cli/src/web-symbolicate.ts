@@ -13,6 +13,8 @@ import { SourceMapConsumer } from 'source-map';
 import type { InspectFrame } from './prompt-server.js';
 
 const MAX_FRAMES = 80;
+// Parsed maps held between clicks; dev chunks are rebuilt often, so start over when full.
+const MAX_CONSUMERS = 200;
 // "    at Home (about://React/Server/file:///…js?28:52:272)" or "(http://…/x.js:1:2)"
 const WEB_FRAME_RE = /at (\S+) \(((?:https?:\/\/|about:\/\/React\/Server\/file:\/\/)[^\s)]+?):(\d+):(\d+)\)/g;
 // React's own bracketing frames carry no designer code.
@@ -31,19 +33,30 @@ export function parseWebStackFrames(stacks: string[]): InspectFrame[] {
   return frames;
 }
 
-/** Where the chunk a frame points at lives on disk, or null. */
+/**
+ * Where the chunk a frame points at lives on disk, or null. Frames come from
+ * the page over :3001, so the answer must stay inside the project's `.next`:
+ * anything else would let a request make the CLI open files of its choosing.
+ */
 export function chunkPathFor(url: string, root: string): string | null {
-  if (url.startsWith('about://React/Server/')) {
-    const fileUrl = url.slice('about://React/Server/'.length).replace(/\?\d+$/, '');
-    try {
-      return fileURLToPath(fileUrl);
-    } catch {
-      return null;
+  let candidate: string | null = null;
+  try {
+    if (url.startsWith('about://React/Server/')) {
+      candidate = fileURLToPath(url.slice('about://React/Server/'.length).replace(/\?\d+$/, ''));
+    } else {
+      const m = url.match(/^https?:\/\/[^/]+\/_next\/(.+)$/);
+      if (m?.[1]) {
+        candidate = path.join(root, '.next', 'dev', decodeURIComponent(m[1].split('?')[0] ?? ''));
+      }
     }
+  } catch {
+    return null;
   }
-  const m = url.match(/^https?:\/\/[^/]+\/_next\/(.+)$/);
-  if (m?.[1]) return path.join(root, '.next', 'dev', decodeURIComponent(m[1].split('?')[0] ?? ''));
-  return null;
+  if (!candidate) return null;
+  const resolved = path.resolve(candidate);
+  const rel = path.relative(path.join(root, '.next'), resolved);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return resolved;
 }
 
 /** A source-map `source` → absolute path under root, or null for deps/virtual modules. */
@@ -75,6 +88,10 @@ export function makeWebSymbolicate(root: string) {
       } catch {
         c = null;
       }
+    }
+    if (consumers.size >= MAX_CONSUMERS) {
+      for (const old of consumers.values()) old?.destroy();
+      consumers.clear();
     }
     consumers.set(chunk, c);
     return c;

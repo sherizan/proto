@@ -73,4 +73,17 @@ describe('web symbolication (#143 spike)', () => {
     expect(mapped).toHaveLength(1);
     expect(pickProjectFrame(mapped, root, ['components/ui'])).toBeNull();
   });
+
+  it('only reads chunks inside the project build folder', () => {
+    const root = path.join(tmpdir(), 'proto-web-root');
+    const outside = path.join(tmpdir(), 'elsewhere', 'x.js');
+    expect(chunkPathFor(`about://React/Server/${pathToFileURL(outside).href}?3`, root)).toBeNull();
+    expect(chunkPathFor('http://localhost:3000/_next/..%2F..%2F..%2Fx.js', root)).toBeNull();
+    expect(chunkPathFor('http://localhost:3000/_next/static/%E0%A4%A.js', root)).toBeNull();
+    const inside = path.join(root, '.next', 'dev', 'server', 'chunks', 'ssr', 'x.js');
+    expect(chunkPathFor(`about://React/Server/${pathToFileURL(inside).href}?3`, root)).toBe(inside);
+    expect(chunkPathFor('http://localhost:3000/_next/static/chunks/x.js', root)).toBe(
+      path.join(root, '.next', 'dev', 'static', 'chunks', 'x.js'),
+    );
+  });
 });
