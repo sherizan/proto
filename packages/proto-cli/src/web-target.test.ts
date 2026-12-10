@@ -73,4 +73,15 @@ describe('web target detection (#143)', () => {
     expect(webStatePath(root, 'share.json')).toBe(path.join(root, '.prototo', 'share.json'));
     expect(existsSync(path.join(root, '.gitignore'))).toBe(false);
   });
+
+  it('skips a port something already answers on, on either loopback address', async () => {
+    const net = await import('node:net');
+    const busy = net.createServer();
+    await new Promise<void>((resolve) => busy.listen(43210, '::1', resolve));
+    try {
+      expect(await freePort(43210)).toBeGreaterThan(43210);
+    } finally {
+      busy.close();
+    }
+  });
 });

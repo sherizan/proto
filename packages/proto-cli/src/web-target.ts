@@ -42,17 +42,40 @@ export function packageManagerFor(root: string): 'pnpm' | 'yarn' | 'bun' | 'npm'
   return 'npm';
 }
 
-export function freePort(from: number, to = from + 50): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const tryPort = (p: number) => {
-      if (p > to) return reject(new Error('no free port'));
-      const srv = net.createServer();
-      srv.once('error', () => tryPort(p + 1));
-      srv.once('listening', () => srv.close(() => resolve(p)));
-      srv.listen(p, '127.0.0.1');
+function answers(port: number, host: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ port, host });
+    const done = (taken: boolean) => {
+      socket.destroy();
+      resolve(taken);
     };
-    tryPort(from);
+    socket.setTimeout(300, () => done(false));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
   });
+}
+
+function canBind(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(false));
+    srv.once('listening', () => srv.close(() => resolve(true)));
+    srv.listen(port, '127.0.0.1');
+  });
+}
+
+/**
+ * The first port from `from` nothing is using. A bind test alone is not
+ * enough: a dev server on `*:5173` binds happily beside another on
+ * `[::1]:5173`, and `localhost` then reaches the other one. So the port must
+ * also be silent on both loopback addresses.
+ */
+export async function freePort(from: number, to = from + 50): Promise<number> {
+  for (let port = from; port <= to; port++) {
+    if ((await answers(port, '127.0.0.1')) || (await answers(port, '::1'))) continue;
+    if (await canBind(port)) return port;
+  }
+  throw new Error('no free port');
 }
 
 export async function waitForHttp(url: string, timeoutMs = 120_000, intervalMs = 300): Promise<boolean> {
