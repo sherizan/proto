@@ -9,6 +9,11 @@ export const messages = {
   noConfig: 'Run this inside a Prototo project.',
   portInUse: 'Prototo is already running in another window. Close it first, then try again.',
   stoppedPrevious: 'Stopped a previous Prototo session.',
+  // Web target (#143 spike). Prototo Desktop parses this line to load the URL
+  // in the preview pane (proposed CONTRACTS "Stdout phrases" entry).
+  webPreviewReady: (url: string) => `Web preview ready at ${url}`,
+  startingWebPreview: 'Starting your web preview…',
+  webPreviewFailed: 'Your web project didn’t start. Check the terminal above for what went wrong.',
   componentNotFound: 'A component couldn’t be found. Run: proto reset',
   screenSyntax: 'A screen has an error. Run: proto edit <screen-name> "fix any errors"',
   noDeviceConnection: 'Can’t reach your device. Check you’re on the same WiFi.',

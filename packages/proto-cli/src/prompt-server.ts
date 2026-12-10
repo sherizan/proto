@@ -20,6 +20,10 @@ export type StartServerOptions = {
   linksTimeoutMs?: number;
   /** Bundle frames → source frames. Default: Metro's own /symbolicate. */
   symbolicate?: (frames: InspectFrame[]) => Promise<InspectFrame[]>;
+  /** Stack strings → bundle frames. Default: Hermes frames (parseStackFrames). */
+  parseFrames?: (stacks: string[]) => InspectFrame[];
+  /** Project-relative component folders point-and-edit skips. Default: components/proto. */
+  managedDirs?: string[];
 };
 export type ServerHandle = {
   port: number;
@@ -55,12 +59,17 @@ export function parseStackFrames(stacks: string[]): InspectFrame[] {
  * First frame in the designer's own files: under the project, not a dependency,
  * not the Proto-managed component copies. Path comes back project-relative.
  */
-export function pickProjectFrame(frames: InspectFrame[], root: string): InspectHit | null {
+export function pickProjectFrame(
+  frames: InspectFrame[],
+  root: string,
+  managedDirs: string[] = ['components/proto'],
+): InspectHit | null {
+  const managed = managedDirs.map((d) => `${d.split('/').join(path.sep)}${path.sep}`);
   for (const f of frames) {
     const rel = path.relative(root, f.file);
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
-    if (rel.includes('node_modules') || rel.startsWith(`components${path.sep}proto${path.sep}`))
-      continue;
+    if (rel.includes('node_modules') || rel.startsWith(`.next${path.sep}`)) continue;
+    if (managed.some((m) => rel.startsWith(m))) continue;
     return { file: rel.split(path.sep).join('/'), line: f.lineNumber };
   }
   return null;
@@ -102,6 +111,8 @@ export function startPromptServer(options: StartServerOptions = {}): Promise<Ser
   const navigateTimeoutMs = options.navigateTimeoutMs ?? 2000;
   const linksTimeoutMs = options.linksTimeoutMs ?? 3000;
   const symbolicate = options.symbolicate ?? metroSymbolicate;
+  const parseFrames = options.parseFrames ?? parseStackFrames;
+  const managedDirs = options.managedDirs;
   return new Promise((resolve, reject) => {
     // Recording flag: `proto record` POSTs it around the capture; the scaffold's
     // dev-only TouchDots overlay polls GET so taps are drawn on-device and land
@@ -341,6 +352,36 @@ export function startPromptServer(options: StartServerOptions = {}): Promise<Ser
         );
         return;
       }
+      // Web target (#143 spike): the desktop reads the clicked element's
+      // stacks itself (executeJavaScript in the webview), so there is no app
+      // poll to wait on. POST { stacks } → 200 { file, line } or 204.
+      if (req.url === '/inspect/stacks' && req.method === 'POST') {
+        readJson(req).then(
+          (body) => {
+            const { stacks } = body as { stacks?: unknown };
+            const frames = parseFrames(
+              Array.isArray(stacks) ? stacks.filter((s) => typeof s === 'string') : [],
+            );
+            symbolicate(frames)
+              .then((mapped) => pickProjectFrame(mapped, root, managedDirs))
+              .catch(() => null)
+              .then((hit) => {
+                if (hit) {
+                  res.writeHead(200, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify(hit));
+                } else {
+                  res.writeHead(204);
+                  res.end();
+                }
+              });
+          },
+          () => {
+            res.writeHead(400);
+            res.end();
+          },
+        );
+        return;
+      }
       if (req.url === '/inspect/result' && req.method === 'POST') {
         readJson(req).then(
           (body) => {
@@ -349,11 +390,11 @@ export function startPromptServer(options: StartServerOptions = {}): Promise<Ser
             const { id, stacks } = body as { id?: unknown; stacks?: unknown };
             if (!pending || pending.id !== id) return;
             const p = pending;
-            const frames = parseStackFrames(
+            const frames = parseFrames(
               Array.isArray(stacks) ? stacks.filter((s) => typeof s === 'string') : [],
             );
             symbolicate(frames)
-              .then((mapped) => pickProjectFrame(mapped, root))
+              .then((mapped) => pickProjectFrame(mapped, root, managedDirs))
               .catch(() => null)
               .then((hit) => {
                 if (pending === p) settle(hit);

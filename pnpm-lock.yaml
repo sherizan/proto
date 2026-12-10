@@ -264,6 +264,9 @@ importers:
       serve-sim:
         specifier: 0.1.48
         version: 0.1.48(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      source-map:
+        specifier: 0.7.4
+        version: 0.7.4
       zod:
         specifier: ^3.23.8
         version: 3.25.76
@@ -3980,6 +3983,10 @@ packages:
   source-map@0.6.1:
     resolution: {integrity: sha512-UjgapumWlbMhkBgzT7Ykc5YXUT46F0iKu8SGXq0bcwP5dz/h0Plj6enJqjz1Zbq2l5WaqYnrVbwWOWMyF3F47g==}
     engines: {node: '>=0.10.0'}
+
+  source-map@0.7.4:
+    resolution: {integrity: sha512-l3BikUxvPOcn5E74dZiq5BGsTb5yEwhaTSzccU6t4sDOH8NWJCstKO5QT2CvtFoK6F0saL7p9xHAqHOlCPJygA==}
+    engines: {node: '>= 8'}
 
   stackback@0.0.2:
     resolution: {integrity: sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==}
@@ -8297,6 +8304,8 @@ snapshots:
   source-map@0.5.7: {}
 
   source-map@0.6.1: {}
+
+  source-map@0.7.4: {}
 
   stackback@0.0.2: {}
 

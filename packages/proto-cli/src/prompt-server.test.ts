@@ -371,3 +371,28 @@ describe('prompt-server /links (flow export → CTA anchors, #89)', () => {
     }
   });
 });
+
+describe('prompt-server /inspect/stacks (web target, #143 spike)', () => {
+  it('answers synchronously with the picked frame, honoring parseFrames and managedDirs', async () => {
+    const root = '/proj';
+    const server = await startPromptServer({
+      port: 0,
+      root,
+      parseFrames: (stacks) =>
+        stacks.map((s) => ({ methodName: 'X', file: s, lineNumber: 1, column: 1 })),
+      symbolicate: async (frames) => frames.map((f) => ({ ...f, lineNumber: 7 })),
+      managedDirs: ['components/ui'],
+    });
+    const post = (stacks: unknown) =>
+      fetch(`http://127.0.0.1:${server.port}/inspect/stacks`, {
+        method: 'POST',
+        body: JSON.stringify({ stacks }),
+      });
+    const hit = await post(['/proj/components/ui/button.tsx', '/proj/app/page.tsx']);
+    expect(hit.status).toBe(200);
+    expect(await hit.json()).toEqual({ file: 'app/page.tsx', line: 7 });
+    expect((await post(['/proj/components/ui/button.tsx'])).status).toBe(204);
+    await server.close();
+  });
+});
+
