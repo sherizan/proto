@@ -27,7 +27,7 @@ function writeChunk(root: string, rel: string, source: string, line: number) {
   return file;
 }
 
-describe('web symbolication (#143 spike)', () => {
+describe('web symbolication (#143)', () => {
   it('parses Server and Client Component frames and drops React bracket frames', () => {
     const frames = parseWebStackFrames([
       SERVER_STACK('file:///p/.next/dev/server/chunks/ssr/%5Broot-of-the-server%5D__x._.js'),
@@ -85,5 +85,62 @@ describe('web symbolication (#143 spike)', () => {
     expect(chunkPathFor('http://localhost:3000/_next/static/chunks/x.js', root)).toBe(
       path.join(root, '.next', 'dev', 'static', 'chunks', 'x.js'),
     );
+  });
+
+  describe('Vite dev server', () => {
+    const root = path.join(tmpdir(), 'proto-vite-root');
+    const moduleWithMap = (line: number) => {
+      const gen = new SourceMapGenerator({ file: 'App.tsx' });
+      gen.addMapping({ generated: { line: 30, column: 4 }, original: { line, column: 6 }, source: 'App.tsx' });
+      const b64 = Buffer.from(gen.toString()).toString('base64');
+      return `// transformed\n//# sourceMappingURL=data:application/json;base64,${b64}`;
+    };
+
+    it('maps a frame through the module the dev server serves', async () => {
+      const asked: string[] = [];
+      const symbolicate = makeWebSymbolicate(root, {
+        devOrigin: 'http://127.0.0.1:5199',
+        fetchText: async (url) => {
+          asked.push(url);
+          return moduleWithMap(12);
+        },
+      });
+      const frames = parseWebStackFrames([
+        '    at App (http://localhost:5199/src/App.tsx?t=1765000000000:30:5)',
+      ]);
+      const mapped = await symbolicate(frames);
+      expect(asked).toEqual(['http://127.0.0.1:5199/src/App.tsx?t=1765000000000']);
+      expect(pickProjectFrame(mapped, root, ['components/ui'])).toEqual({ file: 'src/App.tsx', line: 12 });
+    });
+
+    it('asks only the project dev server, whatever host the frame names', async () => {
+      const asked: string[] = [];
+      const symbolicate = makeWebSymbolicate(root, {
+        devOrigin: 'http://127.0.0.1:5199',
+        fetchText: async (url) => {
+          asked.push(url);
+          return moduleWithMap(3);
+        },
+      });
+      await symbolicate(
+        parseWebStackFrames(['    at App (http://169.254.169.254/src/App.tsx:30:5)']),
+      );
+      expect(asked).toEqual(['http://127.0.0.1:5199/src/App.tsx']);
+    });
+
+    it('skips dependencies and files outside the project', async () => {
+      const symbolicate = makeWebSymbolicate(root, {
+        devOrigin: 'http://127.0.0.1:5199',
+        fetchText: async () => moduleWithMap(3),
+      });
+      const mapped = await symbolicate(
+        parseWebStackFrames([
+          '    at Button (http://localhost:5199/node_modules/.vite/deps/react.js?v=1:30:5)',
+          '    at Outside (http://localhost:5199/@fs/etc/passwd.tsx:30:5)',
+        ]),
+      );
+      expect(mapped).toHaveLength(2);
+      expect(pickProjectFrame(mapped, root, ['components/ui'])).toBeNull();
+    });
   });
 });

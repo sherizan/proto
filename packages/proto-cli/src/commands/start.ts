@@ -13,14 +13,21 @@ import { excludeProtoFromReleaseAge, healIgnoredBuilds } from '../pnpm-builds.js
 import { type ServerHandle, startPromptServer } from '../prompt-server.js';
 import { notifyUpdate } from '../update-check.js';
 import { makeWebSymbolicate, parseWebStackFrames } from '../web-symbolicate.js';
-import { detectWebProject, freePort, spawnWebDev, waitForHttp } from '../web-target.js';
+import {
+  type WebProject,
+  detectWebProject,
+  ensureWebState,
+  freePort,
+  spawnWebDev,
+  waitForHttp,
+} from '../web-target.js';
 
 export type StartOptions = { verbose: boolean };
 
 export async function runStart(_options: StartOptions): Promise<void> {
-  // Web target (#143 spike): a Next.js project has no proto.config.js.
+  // Web target (#143): a Next.js or Vite project has no proto.config.js.
   const web = detectWebProject(process.cwd());
-  if (web) return runWebStart(web.root);
+  if (web) return runWebStart(web);
 
   const config = findConfig(process.cwd());
   if (!config.ok) {
@@ -95,17 +102,20 @@ export async function runStart(_options: StartOptions): Promise<void> {
   await server?.close();
 }
 
-// Web target (#143 spike): the project's own dev server + the prompt server
-// with web symbolication. No Simulator, dev client, runtime or Metro.
-async function runWebStart(root: string): Promise<void> {
+// Web target (#143): the project's own dev server + the prompt server with web
+// symbolication. No Simulator, dev client, runtime or Metro.
+async function runWebStart(project: WebProject): Promise<void> {
+  const { root } = project;
+  ensureWebState(root);
+  const port = await freePort(project.framework === 'vite' ? 5173 : 3000);
   let server: ServerHandle | null = null;
   try {
     server = await startPromptServer({
       port: 3001,
       root,
       parseFrames: parseWebStackFrames,
-      symbolicate: makeWebSymbolicate(root),
-      managedDirs: ['components/ui'],
+      symbolicate: makeWebSymbolicate(root, { devOrigin: `http://127.0.0.1:${port}` }),
+      managedDirs: ['components/ui', 'src/components/ui'],
     });
   } catch (err) {
     if (err instanceof Error && /EADDRINUSE/.test(err.message)) {
@@ -116,12 +126,15 @@ async function runWebStart(root: string): Promise<void> {
   }
 
   console.log(messages.startingWebPreview);
-  const port = await freePort(3000);
-  const dev = spawnWebDev(root, port);
+  const dev = spawnWebDev(project, port);
   const url = `http://localhost:${port}`;
-  const exited = new Promise<number | null>((resolve) => dev.once('exit', (code) => resolve(code)));
+  const exited = new Promise<number | null>((resolve) => {
+    dev.once('exit', (code) => resolve(code));
+    dev.once('error', () => resolve(1));
+  });
   const ready = await Promise.race([waitForHttp(url), exited.then(() => false)]);
   if (!ready) {
+    dev.kill('SIGTERM');
     console.error(messages.webPreviewFailed);
     await server.close();
     process.exit(1);

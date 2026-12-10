@@ -1,14 +1,15 @@
-// Web target (#143 spike): detect a Next.js project and run its own dev server
-// so Prototo Desktop can show it in the preview pane. No Simulator, dev client
-// or runtime version on this target.
+// Web target (#143): detect a Next.js or Vite project and run its own dev
+// server so Prototo Desktop can show it in the preview pane. No Simulator, dev
+// client or runtime version on this target. Shapes: prototo-shared CONTRACTS-web.md.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
-export type WebProject = { root: string; framework: 'next' };
+export type WebFramework = 'next' | 'vite';
+export type WebProject = { root: string; framework: WebFramework };
 
-/** Nearest package.json (walking up) whose deps include next and not expo. */
+/** Nearest package.json (walking up) whose deps include next or vite, and not expo. */
 export function detectWebProject(start: string): WebProject | null {
   let dir = path.resolve(start);
   for (;;) {
@@ -20,7 +21,9 @@ export function detectWebProject(start: string): WebProject | null {
           devDependencies?: Record<string, string>;
         };
         const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-        if (deps.next && !deps.expo) return { root: dir, framework: 'next' };
+        if (deps.expo) return null;
+        if (deps.next) return { root: dir, framework: 'next' };
+        if (deps.vite) return { root: dir, framework: 'vite' };
       } catch {
         /* unreadable package.json: keep walking */
       }
@@ -66,12 +69,42 @@ export async function waitForHttp(url: string, timeoutMs = 120_000, intervalMs =
   return false;
 }
 
-/** Run the project's own `dev` script on `port` (Next reads PORT). */
-export function spawnWebDev(root: string, port: number): ChildProcess {
-  const pm = packageManagerFor(root);
-  return spawn(pm, ['run', 'dev'], {
-    cwd: root,
-    env: { ...process.env, PORT: String(port), BROWSER: 'none' },
+/**
+ * The project's own `dev` script on `port`, reachable from a phone on the same
+ * Wi-Fi. Next reads PORT and already listens on every interface; Vite needs
+ * the flags.
+ */
+export function devCommand(
+  project: WebProject,
+  port: number,
+): { cmd: string; args: string[]; env: Record<string, string> } {
+  const pm = packageManagerFor(project.root);
+  const extra =
+    project.framework === 'vite' ? ['--', '--host', '--port', String(port), '--strictPort'] : [];
+  return {
+    cmd: pm,
+    args: ['run', 'dev', ...extra],
+    env: { PORT: String(port), BROWSER: 'none' },
+  };
+}
+
+export function spawnWebDev(project: WebProject, port: number): ChildProcess {
+  const { cmd, args, env } = devCommand(project, port);
+  return spawn(cmd, args, {
+    cwd: project.root,
+    env: { ...process.env, ...env },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
+}
+
+/** Prototo's own files for a web project: `.prototo/`, never the repo root. */
+export function webStatePath(root: string, ...parts: string[]): string {
+  return path.join(root, '.prototo', ...parts);
+}
+
+/** Create `.prototo/` so that git ignores it without touching the team's .gitignore. */
+export function ensureWebState(root: string): void {
+  mkdirSync(webStatePath(root), { recursive: true });
+  const ignore = webStatePath(root, '.gitignore');
+  if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
 }
