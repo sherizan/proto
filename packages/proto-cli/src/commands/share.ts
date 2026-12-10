@@ -125,6 +125,12 @@ function mapPublishError(error: string): string {
   if (error === 'unauthorized') return messages.shareLoginExpired;
   if (error === 'owner-mismatch') return messages.shareOwnerMismatch;
   if (error === 'network') return messages.shareApiUnreachable;
+  // Web target (#143): see web-publish.ts WebPublishError.
+  if (error === 'build-failed') return messages.webShareBuildFailed;
+  if (error === 'no-index') return messages.webShareNoPages;
+  if (error === 'too-big' || error === 'too-many') return messages.webShareTooBig;
+  if (error.startsWith('bad-path:')) return messages.webShareBadName(error.slice('bad-path:'.length));
+  if (error === 'web-unavailable') return messages.webShareUnavailable;
   return messages.sharePublishFailed;
 }
 

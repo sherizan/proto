@@ -364,7 +364,7 @@ const defaultRunExport: PublishDeps['runExport'] = (root, outDir) =>
     child.on('error', (e) => resolve({ code: 1, stderr: stderr + String(e) }));
   });
 
-const defaultUploadFile: PublishDeps['uploadFile'] = (url, body, contentType) =>
+export const defaultUploadFile: PublishDeps['uploadFile'] = (url, body, contentType) =>
   new Promise<number>((resolve, reject) => {
     const requestFn = new URL(url).protocol === 'http:' ? httpRequest : httpsRequest;
     const req = requestFn(

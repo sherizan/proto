@@ -114,11 +114,21 @@ export function pricingUrl(opts: ShareApiOptions = {}): string {
   return `${resolveBaseUrl(opts)}/pricing`;
 }
 
+// A web prototype (#143) has no Viewer link and no runtime: CONTRACTS-web.md.
+export const WebShareCreateInputSchema = ShareCreateInputSchema.omit({
+  deepLink: true,
+  runtimeVersion: true,
+}).extend({ target: z.literal('web') });
+export type WebShareCreateInput = z.infer<typeof WebShareCreateInputSchema>;
+
 export async function createShare(
-  input: ShareCreateInput,
+  input: ShareCreateInput | WebShareCreateInput,
   opts: ShareApiOptions = {},
 ): Promise<ShareCreateResponse> {
-  const parsed = ShareCreateInputSchema.safeParse(input);
+  const parsed =
+    'target' in input
+      ? WebShareCreateInputSchema.safeParse(input)
+      : ShareCreateInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new ShareApiError('bad-input', 'Invalid share input');
   }

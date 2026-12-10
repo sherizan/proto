@@ -352,7 +352,7 @@ export function startPromptServer(options: StartServerOptions = {}): Promise<Ser
         );
         return;
       }
-      // Web target (#143 spike): the desktop reads the clicked element's
+      // Web target (#143): the desktop reads the clicked element's
       // stacks itself (executeJavaScript in the webview), so there is no app
       // poll to wait on. POST { stacks } → 200 { file, line } or 204.
       if (req.url === '/inspect/stacks' && req.method === 'POST') {

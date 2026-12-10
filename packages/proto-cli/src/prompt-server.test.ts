@@ -372,7 +372,7 @@ describe('prompt-server /links (flow export → CTA anchors, #89)', () => {
   });
 });
 
-describe('prompt-server /inspect/stacks (web target, #143 spike)', () => {
+describe('prompt-server /inspect/stacks (web target, #143)', () => {
   it('answers synchronously with the picked frame, honoring parseFrames and managedDirs', async () => {
     const root = '/proj';
     const server = await startPromptServer({

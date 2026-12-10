@@ -12,17 +12,17 @@ export type RemixOrigin = {
   at: string;
 };
 
-const FILE = ['.proto', 'remix.json'] as const;
 
-export function writeRemixOrigin(root: string, origin: RemixOrigin): void {
-  fs.mkdirSync(path.join(root, '.proto'), { recursive: true });
-  fs.writeFileSync(path.join(root, ...FILE), `${JSON.stringify(origin, null, 2)}\n`);
+/** `dir` is the project's state folder: `.proto` (iOS), `.prototo` for a web project. */
+export function writeRemixOrigin(root: string, origin: RemixOrigin, dir = '.proto'): void {
+  fs.mkdirSync(path.join(root, dir), { recursive: true });
+  fs.writeFileSync(path.join(root, dir, 'remix.json'), `${JSON.stringify(origin, null, 2)}\n`);
 }
 
-export function readRemixOrigin(root: string): RemixOrigin | null {
+export function readRemixOrigin(root: string, dir = '.proto'): RemixOrigin | null {
   try {
     const parsed = JSON.parse(
-      fs.readFileSync(path.join(root, ...FILE), 'utf8'),
+      fs.readFileSync(path.join(root, dir, 'remix.json'), 'utf8'),
     ) as Partial<RemixOrigin>;
     return typeof parsed.from === 'string' && parsed.from ? (parsed as RemixOrigin) : null;
   } catch {
