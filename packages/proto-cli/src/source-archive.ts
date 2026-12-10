@@ -24,9 +24,6 @@ const EXCLUDES = [
   '.proto/metro-errors.json',
   '.proto/tsconfig.mcp.json',
   '.DS_Store',
-  // secrets never travel, on either target
-  '.env',
-  '.env.*',
   // web target (#143): build output, host links, Prototo's per-machine state
   '.next',
   'out',
@@ -35,6 +32,10 @@ const EXCLUDES = [
   '.prototo/last-build.log',
   '.prototo/flow-shots',
 ];
+
+// Secrets never travel, on either target, at any depth (a monorepo keeps them
+// beside each app). Matched by file name, not by path.
+const SECRET_NAMES = ['.env', '.env.*', '.envrc', '.dev.vars'];
 
 export type ArchiveResult =
   | { ok: true; bytes: number }
@@ -57,6 +58,7 @@ export async function archiveProject(
   const max = opts.maxBytes ?? SOURCE_MAX_BYTES;
   const args = ['-czf', outFile, '-C', root];
   for (const e of EXCLUDES) args.push(`--exclude=./${e}`);
+  for (const name of SECRET_NAMES) args.push(`--exclude=${name}`);
   args.push('.');
   const code = await tar(args);
   if (code !== 0) {
