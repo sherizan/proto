@@ -12,6 +12,7 @@ import { warnUnsupportedNativeModules } from '../native-modules.js';
 import { excludeProtoFromReleaseAge, healIgnoredBuilds } from '../pnpm-builds.js';
 import { type ServerHandle, startPromptServer } from '../prompt-server.js';
 import { notifyUpdate } from '../update-check.js';
+import { ensureWebGuidance } from '../web-design.js';
 import { makeWebSymbolicate, parseWebStackFrames } from '../web-symbolicate.js';
 import {
   type WebProject,
@@ -107,6 +108,7 @@ export async function runStart(_options: StartOptions): Promise<void> {
 async function runWebStart(project: WebProject): Promise<void> {
   const { root } = project;
   ensureWebState(root);
+  ensureWebGuidance(root);
   const port = await freePort(project.framework === 'vite' ? 5173 : 3000);
   let server: ServerHandle | null = null;
   try {

@@ -24,6 +24,16 @@ const EXCLUDES = [
   '.proto/metro-errors.json',
   '.proto/tsconfig.mcp.json',
   '.DS_Store',
+  // secrets never travel, on either target
+  '.env',
+  '.env.*',
+  // web target (#143): build output, host links, Prototo's per-machine state
+  '.next',
+  'out',
+  '.vercel',
+  '.prototo/share.json',
+  '.prototo/last-build.log',
+  '.prototo/flow-shots',
 ];
 
 export type ArchiveResult =

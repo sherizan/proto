@@ -23,6 +23,8 @@ export const messages = {
   webShareBadName: (file: string) =>
     `Prototo can’t publish a file named ${file}. Rename it with letters, numbers and dashes, then try again.`,
   webShareUnavailable: 'Web publishing isn’t available yet.',
+  webDesignUsage: (profiles: string[]) =>
+    `Pick a design profile: proto design css ${profiles.join(' | ')}`,
   webOnlyIos: 'That command is for iPhone prototypes. This project is a web prototype.',
   componentNotFound: 'A component couldn’t be found. Run: proto reset',
   screenSyntax: 'A screen has an error. Run: proto edit <screen-name> "fix any errors"',

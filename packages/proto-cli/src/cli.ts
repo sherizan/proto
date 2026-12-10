@@ -15,6 +15,7 @@ import { runUpgrade } from './commands/upgrade.js';
 import { findConfig } from './find-config.js';
 import { messages } from './messages.js';
 import { webFlowDeps, webShareDeps } from './web-commands.js';
+import { profileCss, webProfileIds } from './web-design.js';
 import { detectWebProject } from './web-target.js';
 
 const KNOWN_TEMPLATES: TemplateName[] = ['empty', 'home', 'list', 'detail', 'form', 'modal'];
@@ -49,7 +50,7 @@ Examples:
 Learn more: https://github.com/sherizan/proto
 `;
 
-const IOS_ONLY = new Set(['new-screen', 'open', 'record', 'reset', 'upgrade', 'add', 'shot', 'design']);
+const IOS_ONLY = new Set(['new-screen', 'open', 'record', 'reset', 'upgrade', 'add', 'shot']);
 
 function flagValue(args: string[], flag: string): string | undefined {
   const at = args.indexOf(flag);
@@ -194,6 +195,16 @@ export async function dispatch(argv: string[]): Promise<void> {
 
   if (command === 'design') {
     const sub = argv[3];
+    // Web target (#143): profiles come out as CSS variables for the agent to place.
+    if (detectWebProject(process.cwd())) {
+      const css = sub === 'css' ? profileCss(argv[4] ?? '') : null;
+      if (css) {
+        console.log(css);
+        return;
+      }
+      console.error(messages.webDesignUsage(webProfileIds()));
+      process.exit(1);
+    }
     if (sub === 'update') {
       runDesignUpdate();
       return;
