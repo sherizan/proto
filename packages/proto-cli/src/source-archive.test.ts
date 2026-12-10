@@ -83,7 +83,6 @@ describe('archiveProject / extractProject', () => {
       'package.json',
       'app/page.tsx',
       'components/ui/button.tsx',
-      '.prototo/AGENTS.md',
       '.env',
       '.env.local',
       '.env.production',
@@ -105,7 +104,7 @@ describe('archiveProject / extractProject', () => {
     tmp.push(dest);
     await extractProject(out, dest);
     const has = (rel: string) => fs.existsSync(path.join(dest, rel));
-    for (const kept of ['package.json', 'app/page.tsx', 'components/ui/button.tsx', '.prototo/AGENTS.md'])
+    for (const kept of ['package.json', 'app/page.tsx', 'components/ui/button.tsx'])
       expect(has(kept), kept).toBe(true);
     for (const dropped of [
       '.env',
@@ -117,9 +116,7 @@ describe('archiveProject / extractProject', () => {
       '.next',
       'out',
       '.vercel',
-      '.prototo/share.json',
-      '.prototo/last-build.log',
-      '.prototo/flow-shots',
+      '.prototo',
     ])
       expect(has(dropped), dropped).toBe(false);
   });

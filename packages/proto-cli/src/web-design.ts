@@ -1,25 +1,36 @@
 // Web target (#143): the design brain for a web project. The guide is handed
-// to the designer's agent at launch from `.prototo/AGENTS.md` (the team's own
+// to the designer's agent at launch from Prototo's own folder (the team's
 // instruction files are never edited), and the shared design profiles render
 // as the CSS variables the web starter and shadcn-style projects use.
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { accentForeground } from './design/contrast.js';
 import { type ProtoConfig, listProfiles, resolveDesign } from './design/profiles.js';
 import { WEB_DESIGN_GUIDANCE } from './web-design-guidance-source.js';
-import { ensureWebState, webStatePath } from './web-target.js';
 
-/** Refresh `.prototo/AGENTS.md`. Never throws: guidance must not stop a preview. */
-export function ensureWebGuidance(root: string): void {
+/**
+ * Refresh the web guide at `~/.prototo/guides/web.md` and return its path.
+ * Prototo's own folder on purpose: Prototo Desktop hands this text to the
+ * agent as launch instructions, so it must never be a file a cloned or
+ * remixed project could bring along. Never throws: guidance must not stop a
+ * preview.
+ */
+export function ensureWebGuidance(home: string = homedir()): string | null {
   try {
-    ensureWebState(root);
-    const file = webStatePath(root, 'AGENTS.md');
-    if (existsSync(file)) {
-      if (lstatSync(file).isSymbolicLink()) return;
-      if (readFileSync(file, 'utf8') === WEB_DESIGN_GUIDANCE) return;
+    const dir = join(home, '.prototo', 'guides');
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, 'web.md');
+    try {
+      if (lstatSync(file).isSymbolicLink()) rmSync(file);
+      else if (readFileSync(file, 'utf8') === WEB_DESIGN_GUIDANCE) return file;
+    } catch {
+      /* not there yet */
     }
     writeFileSync(file, WEB_DESIGN_GUIDANCE);
+    return file;
   } catch {
-    /* fail open */
+    return null;
   }
 }
 

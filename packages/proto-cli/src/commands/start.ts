@@ -108,7 +108,7 @@ export async function runStart(_options: StartOptions): Promise<void> {
 async function runWebStart(project: WebProject): Promise<void> {
   const { root } = project;
   ensureWebState(root);
-  ensureWebGuidance(root);
+  ensureWebGuidance();
   const port = await freePort(project.framework === 'vite' ? 5173 : 3000);
   let server: ServerHandle | null = null;
   try {

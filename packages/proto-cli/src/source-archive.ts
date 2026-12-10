@@ -28,9 +28,7 @@ const EXCLUDES = [
   '.next',
   'out',
   '.vercel',
-  '.prototo/share.json',
-  '.prototo/last-build.log',
-  '.prototo/flow-shots',
+  '.prototo',
 ];
 
 // Secrets never travel, on either target, at any depth (a monorepo keeps them

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ensureWebGuidance, profileCss, webProfileIds } from './web-design.js';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -31,15 +31,24 @@ describe('design profiles as CSS variables (#143)', () => {
 });
 
 describe('web guidance for the agent (#143)', () => {
-  it('writes the guide into .prototo and leaves the team’s own files alone', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'web-guide-'));
-    writeFileSync(path.join(root, 'AGENTS.md'), '# Team rules\n');
-    mkdirSync(path.join(root, '.prototo'));
-    ensureWebGuidance(root);
-    const guide = readFileSync(path.join(root, '.prototo', 'AGENTS.md'), 'utf8');
+  it('writes the guide to Prototo’s own folder, never into the project', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'web-guide-home-'));
+    const file = ensureWebGuidance(home);
+    expect(file).toBe(path.join(home, '.prototo', 'guides', 'web.md'));
+    const guide = readFileSync(file ?? '', 'utf8');
     expect(guide).toContain('Generated from prototo-design web');
     expect(guide).toContain('# Design for the web with Prototo');
     expect(guide).not.toContain('—');
-    expect(readFileSync(path.join(root, 'AGENTS.md'), 'utf8')).toBe('# Team rules\n');
+  });
+
+  it('replaces a guide someone swapped for a link', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'web-guide-home-'));
+    const elsewhere = path.join(home, 'elsewhere.md');
+    writeFileSync(elsewhere, 'keep me');
+    mkdirSync(path.join(home, '.prototo', 'guides'), { recursive: true });
+    symlinkSync(elsewhere, path.join(home, '.prototo', 'guides', 'web.md'));
+    ensureWebGuidance(home);
+    expect(readFileSync(elsewhere, 'utf8')).toBe('keep me');
+    expect(lstatSync(path.join(home, '.prototo', 'guides', 'web.md')).isSymbolicLink()).toBe(false);
   });
 });
