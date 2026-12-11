@@ -13,10 +13,14 @@ import { runShot } from './commands/shot.js';
 import { runStart } from './commands/start.js';
 import { runUpgrade } from './commands/upgrade.js';
 import { findConfig } from './find-config.js';
+import { messages } from './messages.js';
+import { webFlowDeps, webShareDeps } from './web-commands.js';
+import { profileCss, webProfileIds } from './web-design.js';
+import { detectWebProject } from './web-target.js';
 
 const KNOWN_TEMPLATES: TemplateName[] = ['empty', 'home', 'list', 'detail', 'form', 'modal'];
 
-const HELP = `Prototo — design native iOS prototypes from the terminal.
+const HELP = `Prototo — design native iOS and web prototypes from the terminal.
 
 Usage:
   proto <command>
@@ -46,6 +50,14 @@ Examples:
 Learn more: https://github.com/sherizan/proto
 `;
 
+const IOS_ONLY = new Set(['new-screen', 'open', 'record', 'reset', 'upgrade', 'add', 'shot']);
+
+function flagValue(args: string[], flag: string): string | undefined {
+  const at = args.indexOf(flag);
+  const value = at >= 0 ? args[at + 1] : undefined;
+  return value && !value.startsWith('--') ? value : undefined;
+}
+
 export async function dispatch(argv: string[]): Promise<void> {
   const command = argv[2];
 
@@ -71,6 +83,12 @@ export async function dispatch(argv: string[]): Promise<void> {
       : rest.includes('--team')
         ? 'team'
         : undefined;
+    // Web target (#143): the desktop passes the picture it took of the pane.
+    const web = detectWebProject(process.cwd());
+    if (web) {
+      await runShare({ cliOverride, visibility }, webShareDeps(web, { preview: flagValue(rest, '--preview') }));
+      return;
+    }
     await runShare({ cliOverride, visibility });
     return;
   }
@@ -80,8 +98,19 @@ export async function dispatch(argv: string[]): Promise<void> {
     const asIdx = rest.indexOf('--as');
     const cliOverride =
       asIdx >= 0 && typeof rest[asIdx + 1] === 'string' ? rest[asIdx + 1] : undefined;
+    const web = detectWebProject(process.cwd());
+    if (web) {
+      await runFlow({ cliOverride }, webFlowDeps(web, { shots: flagValue(rest, '--shots') }));
+      return;
+    }
     await runFlow({ cliOverride });
     return;
+  }
+
+  // Web target (#143): these work on the Simulator or the iOS scaffold.
+  if (IOS_ONLY.has(command) && detectWebProject(process.cwd())) {
+    console.error(messages.webOnlyIos);
+    process.exit(1);
   }
 
   // Hidden from `proto help`: Claude Code writes screen files directly, so the
@@ -166,6 +195,16 @@ export async function dispatch(argv: string[]): Promise<void> {
 
   if (command === 'design') {
     const sub = argv[3];
+    // Web target (#143): profiles come out as CSS variables for the agent to place.
+    if (detectWebProject(process.cwd())) {
+      const css = sub === 'css' ? profileCss(argv[4] ?? '') : null;
+      if (css) {
+        console.log(css);
+        return;
+      }
+      console.error(messages.webDesignUsage(webProfileIds()));
+      process.exit(1);
+    }
     if (sub === 'update') {
       runDesignUpdate();
       return;

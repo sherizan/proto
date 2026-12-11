@@ -5,6 +5,7 @@ import path from 'node:path';
 import { readCliToken as defaultReadCliToken } from '../cli-token.js';
 import { messages } from '../messages.js';
 import { type RemixOrigin, writeRemixOrigin } from '../remix-origin.js';
+import { detectWebProject, ensureWebState } from '../web-target.js';
 import { renameProject } from '../rename-project.js';
 import { ShareApiError, type ShareSourceResponse, fetchSourceDownload } from '../share-api.js';
 import { extractProject } from '../source-archive.js';
@@ -116,7 +117,13 @@ function buildDefaults(): RemixDeps {
         fs.rmSync(path.join(dir, '.proto', 'share.json'), { force: true });
       } catch {}
     },
-    writeOrigin: writeRemixOrigin,
+    // A web project keeps Prototo's files in .prototo/ (CONTRACTS-web.md).
+    writeOrigin: (dir, origin) => {
+      if (detectWebProject(dir)?.root === dir) {
+        ensureWebState(dir);
+        writeRemixOrigin(dir, origin, '.prototo');
+      } else writeRemixOrigin(dir, origin);
+    },
     rename: renameProject,
     cwd: () => process.cwd(),
     log: (m) => console.log(m),

@@ -24,6 +24,15 @@
 
 ## Unreleased
 
+- **New:** Design websites in Prototo. Open a Next.js or Vite project in Prototo Desktop, or start one with the new Website option, and it runs in a real browser pane beside your agent at phone, tablet and desktop widths.
+- **New:** Point at anything on a web page and your agent is told what you clicked and where it lives in the code.
+- **New:** Publish a web prototype and the link opens in any browser, on a laptop or a phone. No app needed to view it.
+- **New:** The Flow view shows every page of a web project and the links between them, and Export flow shares them as one link.
+- **New:** Try a web prototype on your own phone before publishing: Preview shows a code to scan on the same Wi-Fi.
+- **New:** Web projects get the shared design profiles (Warm, Utility, Editorial, Expressive) as color and radius tokens, so an iPhone prototype and a website can share one look.
+- **Improved:** Only making websites? Setup no longer asks for Xcode.
+- **Improved:** A published prototype's source never includes secret files such as .env, wherever they sit in the project.
+
 ## October 25, 2026
 
 - **New:** Prototo Desktop previews your prototype on the iPhone Duo simulator, folded or open, with the same taps and scrolls as any other iPhone.

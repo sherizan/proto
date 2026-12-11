@@ -130,7 +130,119 @@ export function buildFlow(files: Record<string, string>): FlowGraph {
   return { nodes, edges, initial };
 }
 
-export function scanFlow(projectDir: string): FlowGraph {
+// --- Web target (#143): Next app router pages, or Vite file-based pages --------
+
+const WEB_NAV_RE = new RegExp(
+  String.raw`(?:\.(?:push|replace)|\bnavigate|\bredirect)\(\s*` + STR,
+  'g',
+);
+const WEB_HREF_RE = new RegExp(String.raw`\b(?:href|to)=\{?\s*` + STR, 'g');
+const IMPORT_RE = /from\s+['"]((?:@\/|\.\.?\/)[^'"]+)['"]/g;
+const CODE_EXT = ['.tsx', '.jsx', '.ts', '.js'];
+const NEXT_PAGE_RE = /^(?:src\/)?app\/(?:.+\/)?page\.(?:tsx|jsx)$/;
+const NEXT_LAYOUT_RE = /^(?:src\/)?app\/(?:.+\/)?layout\.(?:tsx|jsx)$/;
+const VITE_PAGE_RE = /^src\/(?:pages|routes)\/.+\.(?:tsx|jsx)$/;
+
+const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+
+function webRouteOf(relPath: string): string {
+  const segs = relPath
+    .replace(/^(?:src\/)?(?:app|pages|routes)\//, '')
+    .replace(/\.(?:tsx|jsx)$/, '')
+    .split('/')
+    .filter((seg) => !/^\(.*\)$/.test(seg) && seg !== 'index' && seg !== 'page');
+  return `/${segs.join('/')}`;
+}
+
+function webLabelOf(route: string): string {
+  const name = route.split('/').filter((seg) => seg && !seg.startsWith('[')).pop();
+  if (!name) return 'Home';
+  return name.charAt(0).toUpperCase() + name.slice(1).replace(/[-_]+/g, ' ');
+}
+
+export function buildWebFlow(files: Record<string, string>): FlowGraph {
+  const paths = Object.keys(files).sort();
+  let pages = paths.filter((p) => NEXT_PAGE_RE.test(p));
+  const isNext = pages.length > 0;
+  if (!isNext) pages = paths.filter((p) => VITE_PAGE_RE.test(p) && !/(^|\/)[_+][^/]*$/.test(p));
+  const single = !pages.length ? ['src/App.tsx', 'src/App.jsx'].find((p) => p in files) : undefined;
+  const nodes: FlowNode[] = (single ? [single] : pages).map((p) => {
+    const route = single ? '/' : webRouteOf(p);
+    return { id: p, route, label: webLabelOf(route), file: p };
+  });
+
+  const resolve = (from: string, spec: string): string | undefined => {
+    let base: string[];
+    if (spec.startsWith('@/')) base = [spec.slice(2), `src/${spec.slice(2)}`];
+    else {
+      const out = dirOf(from).split('/').filter(Boolean);
+      for (const seg of spec.split('/')) {
+        if (seg === '..') out.pop();
+        else if (seg !== '.') out.push(seg);
+      }
+      base = [out.join('/')];
+    }
+    for (const b of base) {
+      for (const cand of [b, ...CODE_EXT.map((e) => b + e), ...CODE_EXT.map((e) => `${b}/index${e}`)]) {
+        if (cand in files) return cand;
+      }
+    }
+    return undefined;
+  };
+  // A page's links include those of the components it renders (a header, a
+  // plan card): follow its imports, skipping other pages and the ui kit.
+  const sourceWithImports = (entry: string): string => {
+    const seen = new Set<string>([entry]);
+    let out = '';
+    const visit = (file: string, depth: number) => {
+      const src = files[file] ?? '';
+      out += `\n${src}`;
+      if (depth >= 3) return;
+      for (const m of src.matchAll(IMPORT_RE)) {
+        const next = resolve(file, m[1] ?? '');
+        if (!next || seen.has(next) || /(^|\/)components\/ui\//.test(next)) continue;
+        if (NEXT_PAGE_RE.test(next) || NEXT_LAYOUT_RE.test(next)) continue;
+        seen.add(next);
+        visit(next, depth + 1);
+      }
+    };
+    visit(entry, 0);
+    return out;
+  };
+
+  const edges: FlowGraph['edges'] = [];
+  const linksIn = (src: string, owners: FlowNode[]) => {
+    for (const re of [WEB_NAV_RE, WEB_HREF_RE]) {
+      for (const m of src.matchAll(re)) {
+        const target = m[2] ?? '';
+        if (!target.startsWith('/')) continue;
+        const to = nodes.find((t) => matchesRoute(target, t.route));
+        if (!to) continue;
+        for (const from of owners) {
+          if (to.id !== from.id && !edges.some((e) => e.from === from.id && e.to === to.id)) {
+            edges.push({ from: from.id, to: to.id });
+          }
+        }
+      }
+    }
+  };
+  for (const n of nodes) {
+    const src = sourceWithImports(n.id);
+    if (/router\.back\(\)|navigate\(-1\)/.test(src)) n.back = true;
+    linksIn(src, [n]);
+  }
+  for (const p of paths.filter((p) => NEXT_LAYOUT_RE.test(p))) {
+    const dir = dirOf(p);
+    linksIn(
+      sourceWithImports(p),
+      nodes.filter((n) => n.id.startsWith(`${dir}/`)),
+    );
+  }
+  edges.sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
+  return { nodes, edges, initial: nodes.find((n) => n.route === '/')?.id ?? nodes[0]?.id ?? null };
+}
+
+export function scanFlow(projectDir: string, target: 'ios' | 'web' = 'ios'): FlowGraph {
   const files: Record<string, string> = {};
   const read = (rel: string) => {
     try {
@@ -148,10 +260,16 @@ export function scanFlow(projectDir: string): FlowGraph {
     }
     for (const e of entries) {
       const child = `${rel}/${e.name}`;
-      if (e.isDirectory()) walk(child);
-      else if (e.name.endsWith('.tsx')) read(child);
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules' && !e.name.startsWith('.')) walk(child);
+      }
+      else if (target === 'web' ? /\.(?:tsx|jsx|ts|js)$/.test(e.name) : e.name.endsWith('.tsx')) read(child);
     }
   };
+  if (target === 'web') {
+    for (const dir of ['app', 'src', 'components', 'lib']) walk(dir);
+    return buildWebFlow(files);
+  }
   walk('app');
   walk('screens');
   read('proto.config.js');

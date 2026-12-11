@@ -32,7 +32,12 @@ const defaultFs: ShareTokenFs = {
   writeFileSync: (p, data) => writeFileSync(p, data),
 };
 
-export type GetOrCreateTokenDeps = { fs?: ShareTokenFs; pick?: (max: number) => number };
+export type GetOrCreateTokenDeps = {
+  fs?: ShareTokenFs;
+  pick?: (max: number) => number;
+  /** The project's state folder: `.proto` (iOS), `.prototo` for a web project. */
+  dir?: string;
+};
 
 /**
  * A stable share token per project, persisted in `.proto/share.json`. Re-sharing
@@ -41,7 +46,8 @@ export type GetOrCreateTokenDeps = { fs?: ShareTokenFs; pick?: (max: number) => 
  */
 export function getOrCreateToken(root: string, deps: GetOrCreateTokenDeps = {}): string {
   const fs = deps.fs ?? defaultFs;
-  const file = path.join(root, '.proto', 'share.json');
+  const dir = path.join(root, deps.dir ?? '.proto');
+  const file = path.join(dir, 'share.json');
 
   if (fs.existsSync(file)) {
     try {
@@ -53,7 +59,7 @@ export function getOrCreateToken(root: string, deps: GetOrCreateTokenDeps = {}):
   }
 
   const token = generateToken(deps.pick);
-  fs.mkdirSync(path.join(root, '.proto'), { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify({ token }, null, 2)}\n`);
   return token;
 }

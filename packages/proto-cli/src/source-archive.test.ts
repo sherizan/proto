@@ -72,6 +72,55 @@ describe('archiveProject / extractProject', () => {
       expect(has(dropped), dropped).toBe(false);
   });
 
+  it('never ships secrets, build output or Prototo’s own state from a web project', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'proto-web-src-'));
+    tmp.push(root);
+    const write = (rel: string) => {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), 'x');
+    };
+    for (const rel of [
+      'package.json',
+      'app/page.tsx',
+      'components/ui/button.tsx',
+      '.env',
+      '.env.local',
+      '.env.production',
+      'packages/site/.env.local',
+      '.envrc',
+      '.dev.vars',
+      '.next/dev/x.js',
+      'out/index.html',
+      '.vercel/project.json',
+      '.prototo/share.json',
+      '.prototo/last-build.log',
+      '.prototo/flow-shots/home.png',
+    ])
+      write(rel);
+    const out = path.join(root, '..', `${path.basename(root)}.tgz`);
+    tmp.push(out);
+    expect((await archiveProject(root, out)).ok).toBe(true);
+    const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'proto-web-remix-'));
+    tmp.push(dest);
+    await extractProject(out, dest);
+    const has = (rel: string) => fs.existsSync(path.join(dest, rel));
+    for (const kept of ['package.json', 'app/page.tsx', 'components/ui/button.tsx'])
+      expect(has(kept), kept).toBe(true);
+    for (const dropped of [
+      '.env',
+      '.env.local',
+      '.env.production',
+      'packages/site/.env.local',
+      '.envrc',
+      '.dev.vars',
+      '.next',
+      'out',
+      '.vercel',
+      '.prototo',
+    ])
+      expect(has(dropped), dropped).toBe(false);
+  });
+
   it('refuses an archive over the size cap', async () => {
     const root = fakeProject();
     fs.writeFileSync(path.join(root, 'assets/big.bin'), Buffer.alloc(2048, 7));

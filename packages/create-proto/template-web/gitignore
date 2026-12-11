@@ -1,0 +1,7 @@
+node_modules
+.next
+out
+next-env.d.ts
+.prototo
+.env*
+.DS_Store

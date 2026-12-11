@@ -12,10 +12,24 @@ import { warnUnsupportedNativeModules } from '../native-modules.js';
 import { excludeProtoFromReleaseAge, healIgnoredBuilds } from '../pnpm-builds.js';
 import { type ServerHandle, startPromptServer } from '../prompt-server.js';
 import { notifyUpdate } from '../update-check.js';
+import { ensureWebGuidance } from '../web-design.js';
+import { makeWebSymbolicate, parseWebStackFrames } from '../web-symbolicate.js';
+import {
+  type WebProject,
+  detectWebProject,
+  ensureWebState,
+  freePort,
+  spawnWebDev,
+  waitForHttp,
+} from '../web-target.js';
 
 export type StartOptions = { verbose: boolean };
 
 export async function runStart(_options: StartOptions): Promise<void> {
+  // Web target (#143): a Next.js or Vite project has no proto.config.js.
+  const web = detectWebProject(process.cwd());
+  if (web) return runWebStart(web);
+
   const config = findConfig(process.cwd());
   if (!config.ok) {
     console.error(messages.noConfig);
@@ -86,5 +100,60 @@ export async function runStart(_options: StartOptions): Promise<void> {
   process.on('SIGTERM', shutdown);
 
   await expo.waitUntilExit;
+  await server?.close();
+}
+
+// Web target (#143): the project's own dev server + the prompt server with web
+// symbolication. No Simulator, dev client, runtime or Metro.
+async function runWebStart(project: WebProject): Promise<void> {
+  const { root } = project;
+  ensureWebState(root);
+  ensureWebGuidance();
+  const port = await freePort(project.framework === 'vite' ? 5173 : 3000);
+  let server: ServerHandle | null = null;
+  try {
+    server = await startPromptServer({
+      port: 3001,
+      root,
+      parseFrames: parseWebStackFrames,
+      symbolicate: makeWebSymbolicate(root, { devOrigin: `http://127.0.0.1:${port}` }),
+      managedDirs: ['components/ui', 'src/components/ui'],
+    });
+  } catch (err) {
+    if (err instanceof Error && /EADDRINUSE/.test(err.message)) {
+      console.error(messages.portInUse);
+      process.exit(1);
+    }
+    throw err;
+  }
+
+  console.log(messages.startingWebPreview);
+  const dev = spawnWebDev(project, port);
+  const url = `http://localhost:${port}`;
+  const exited = new Promise<number | null>((resolve) => {
+    dev.once('exit', (code) => resolve(code));
+    dev.once('error', () => resolve(1));
+  });
+  const ready = await Promise.race([waitForHttp(url), exited.then(() => false)]);
+  if (!ready) {
+    dev.kill('SIGTERM');
+    console.error(messages.webPreviewFailed);
+    await server.close();
+    process.exit(1);
+  }
+  console.log(messages.webPreviewReady(url));
+
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    dev.kill('SIGTERM');
+    await server?.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  await exited;
   await server?.close();
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { expect, it } from 'vitest';
-import { buildFlow, matchesRoute, routeOf } from './screen-flow';
+import { buildFlow, buildWebFlow, matchesRoute, routeOf } from './screen-flow';
 
 // Same fixtures as Prototo Desktop's electron/screenFlow.check.ts (the vendored copy).
 it('scans routes, screens, tab groups, edges and the start screen', () => {
@@ -97,4 +97,68 @@ it('reads layouts (#89): a link in a <Stack.Screen> block belongs to that screen
   expect(from('Settings')).toEqual([id('About'), id('ExampleDetail')].sort());
   expect(from('ExampleDetail')).toEqual([id('About')]); // only the banner
   expect(from('About')).toEqual([]); // the banner is under (home), not about
+});
+
+// Web target (#143): shaped like create-proto's web starter.
+it('scans a Next project: pages, groups, params and links from shared components', () => {
+  const g = buildWebFlow({
+    'app/layout.tsx': "import { SiteHeader } from '@/components/site-header';\nexport default function L({ children }) { return <body><SiteHeader />{children}</body>; }",
+    'components/site-header.tsx':
+      '<nav><Link href="/">Lumen</Link><Link href="/pricing">Pricing</Link><Link href="/settings">Settings</Link></nav>',
+    'components/ui/button.tsx': 'export function Button() {}',
+    'app/page.tsx': '<Button asChild><Link href="/pricing">See plans</Link></Button>',
+    'app/pricing/page.tsx': "import { Plans } from './plans';\nexport default function P() { return <Plans />; }",
+    'app/pricing/plans.tsx': "const r = useRouter(); r.push('/settings'); router.push(`/blog/${post.slug}`);",
+    'app/(account)/settings/page.tsx': '<a href="/">Back home</a>',
+    'app/blog/[slug]/page.tsx': "redirect('/pricing')",
+    'app/api/hello/route.ts': 'export function GET() {}',
+  });
+  expect(g.nodes.map((n) => [n.id, n.route, n.label])).toEqual([
+    ['app/(account)/settings/page.tsx', '/settings', 'Settings'],
+    ['app/blog/[slug]/page.tsx', '/blog/[slug]', 'Blog'],
+    ['app/page.tsx', '/', 'Home'],
+    ['app/pricing/page.tsx', '/pricing', 'Pricing'],
+  ]);
+  expect(g.nodes.every((n) => n.file === n.id)).toBe(true);
+  expect(g.initial).toBe('app/page.tsx');
+  const edge = (from: string, to: string) => g.edges.some((e) => e.from === from && e.to === to);
+  // the page's own link
+  expect(edge('app/page.tsx', 'app/pricing/page.tsx')).toBe(true);
+  // the header in the root layout links every page to the others
+  expect(edge('app/pricing/page.tsx', 'app/(account)/settings/page.tsx')).toBe(true);
+  expect(edge('app/blog/[slug]/page.tsx', 'app/page.tsx')).toBe(true);
+  // a component the page imports, a template literal into a dynamic route, a redirect
+  expect(edge('app/pricing/page.tsx', 'app/blog/[slug]/page.tsx')).toBe(true);
+  expect(edge('app/blog/[slug]/page.tsx', 'app/pricing/page.tsx')).toBe(true);
+  // never a page to itself
+  expect(g.edges.some((e) => e.from === e.to)).toBe(false);
+});
+
+it('scans a Next project kept under src/', () => {
+  const g = buildWebFlow({
+    'src/app/page.tsx': '<Link href="/about">About</Link>',
+    'src/app/about/page.jsx': '<Link href="/">Home</Link>',
+  });
+  expect(g.nodes.map((n) => n.route)).toEqual(['/about', '/']);
+  expect(g.edges).toEqual([
+    { from: 'src/app/about/page.jsx', to: 'src/app/page.tsx' },
+    { from: 'src/app/page.tsx', to: 'src/app/about/page.jsx' },
+  ]);
+});
+
+it('scans a Vite project with file-based pages, else a single screen', () => {
+  const g = buildWebFlow({
+    'src/pages/index.tsx': '<Link to="/pricing">Plans</Link>',
+    'src/pages/pricing.tsx': "navigate('/')",
+    'src/main.tsx': '',
+  });
+  expect(g.nodes.map((n) => [n.route, n.label])).toEqual([
+    ['/', 'Home'],
+    ['/pricing', 'Pricing'],
+  ]);
+  expect(g.edges).toHaveLength(2);
+
+  const single = buildWebFlow({ 'src/App.tsx': '<h1>Hi</h1>', 'src/main.tsx': '' });
+  expect(single.nodes).toEqual([{ id: 'src/App.tsx', route: '/', label: 'Home', file: 'src/App.tsx' }]);
+  expect(single.initial).toBe('src/App.tsx');
 });

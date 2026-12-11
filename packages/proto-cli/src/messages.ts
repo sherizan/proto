@@ -9,6 +9,23 @@ export const messages = {
   noConfig: 'Run this inside a Prototo project.',
   portInUse: 'Prototo is already running in another window. Close it first, then try again.',
   stoppedPrevious: 'Stopped a previous Prototo session.',
+  // Web target (#143). Prototo Desktop parses these lines (CONTRACTS-web.md
+  // "Stdout phrases"): change both sides together.
+  webPreviewReady: (url: string) => `Web preview ready at ${url}`,
+  startingWebPreview: 'Starting your web preview…',
+  webPreviewFailed: 'Your web project didn’t start. Ask your agent to run it and fix what it finds.',
+  webShareBuildFailed:
+    'Your web project didn’t build, so there is nothing to publish yet. Ask your agent to run the build and fix what it finds.',
+  webShareNoPages:
+    'This project isn’t set up to publish yet. Ask your agent to turn on static export, then publish again.',
+  webShareTooBig:
+    'This prototype is too big to publish. Remove large images or videos (the limit is 50 MB), then try again.',
+  webShareBadName: (file: string) =>
+    `Prototo can’t publish a file named ${file}. Rename it with letters, numbers and dashes, then try again.`,
+  webShareUnavailable: 'Web publishing isn’t available yet.',
+  webDesignUsage: (profiles: string[]) =>
+    `Pick a design profile: proto design css ${profiles.join(' | ')}`,
+  webOnlyIos: 'That command is for iPhone prototypes. This project is a web prototype.',
   componentNotFound: 'A component couldn’t be found. Run: proto reset',
   screenSyntax: 'A screen has an error. Run: proto edit <screen-name> "fix any errors"',
   noDeviceConnection: 'Can’t reach your device. Check you’re on the same WiFi.',
